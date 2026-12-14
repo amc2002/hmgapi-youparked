@@ -1,7 +1,7 @@
 {
   "id": "youparked",
   "name": "YouParked",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "hmgapi": ">=1.1.0",
   "authors": ["amc2002"],
   "license": "MIT",

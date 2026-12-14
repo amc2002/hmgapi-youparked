@@ -17,8 +17,8 @@ fi
 cat > "$OUT" <<EOF
 YouParked ($ID $VERSION) - HMG-API mod
 ======================================
-YouTube on the head unit while parked. Private build, based on DeFlight's
-Gen5W YouTube App (MIT). Not affiliated with YouTube or Google.
+YouTube on the head unit while parked. Based on DeFlight's Gen5W YouTube
+App (MIT). Not affiliated with YouTube or Google.
 
 Package: HMGAPI/updates/$PKG.zip  (do not unzip it)
 SHA-256: $SHA

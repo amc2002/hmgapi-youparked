@@ -20,6 +20,10 @@ Unofficial; not affiliated with YouTube, Google, Kia or Hyundai. Use it at your 
 
 Internet comes from the phone's hotspot (phone Wi-Fi off), joined through NEMESIS Manager > WiFi.
 
+The car's built-in mobile data is never used (from DeFlight's 1.0.1): while that is the head unit's only
+connection, the video pauses, the page shows "No Wi-Fi or phone connection" and nothing goes out; it reloads by itself
+when Wi-Fi or the phone is back.
+
 ## Install
 
 Needs HMG-API 1.1.0 or newer. From the release, take `youparked-<version>.zip`:
