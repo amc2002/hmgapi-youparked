@@ -14,17 +14,15 @@ public class App extends androidx.multidex.MultiDexApplication {
         return f;
     }
     /*
-     * The web engine keeps its profile (sign-ins, cookies, site data) under the app's files folder.
-     * NEMESIS updates delete that folder, so when /data/nemesis/yt.app is there (made by the package's
-     * setup script) the files folder is /data/nemesis/yt.app/engine instead, and sign-ins stay through
-     * updates.
+     * YouParked: the web engine keeps its profile (sign-ins, cookies, site data) in the app's own
+     * files folder; HMG-API keeps an app's data on a mod update. The log goes there too, and the
+     * mod's export service copies youparked-log*.txt to the stick.
      */
-    static final File KEEP = new File("/data/nemesis/yt.app/engine");
+    static volatile File LOG;
 
-    @Override public File getFilesDir() {
-        File parent = KEEP.getParentFile();
-        if (parent.isDirectory() && parent.canWrite() && (KEEP.isDirectory() || KEEP.mkdirs()) && KEEP.canWrite()) return KEEP;
-        return super.getFilesDir();
+    @Override public void onCreate() {
+        super.onCreate();
+        LOG = new File(getFilesDir(), "youparked-log.txt");
     }
 
     @Override public File getExternalFilesDir(String type) { return internal(getFilesDir(), type); }

@@ -125,6 +125,7 @@ public class Player extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        current = this;
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         dp = getResources().getDisplayMetrics().density;
         boolean fresh = session == null;
@@ -318,14 +319,14 @@ public class Player extends Activity {
 
     // ---------------------------------------------------------------- log
 
-    /* What the app does, no web addresses: /data/nemesis/logs/deflight.yt.app/youtube.log (NEMESIS Manager -> Logs). */
+    /* What the app does, no web addresses: App.LOG in the app's files folder; the mod's export service copies it to the stick's YouParked folder. */
     static void L(String what) {
         String line = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date()) + " " + what;
         android.util.Log.i("Gen5WYouTube", what);
         try {
-            java.io.File f = new java.io.File("/data/nemesis/logs/deflight.yt.app/youtube.log");
-            if (f.getParentFile().canWrite()) {
-                if (f.length() > 1024 * 1024) f.renameTo(new java.io.File(f.getParentFile(), "youtube.log.1"));
+            java.io.File f = App.LOG;
+            if (f != null && f.getParentFile().canWrite()) {
+                if (f.length() > 1024 * 1024) f.renameTo(new java.io.File(f.getParentFile(), "youparked-log-1.txt"));
                 java.io.FileWriter w = new java.io.FileWriter(f, true);
                 w.write(line + "\n");
                 w.close();
@@ -460,7 +461,9 @@ public class Player extends Activity {
                 showMedia();
             }
             @Override public void onPlay(GeckoSession s, MediaSession m) {
-                L("media play"); media = m; playing = true; positionAt = SystemClock.uptimeMillis(); takeCarAudio(); showMedia(); }
+                L("media play"); media = m; playing = true; positionAt = SystemClock.uptimeMillis(); takeCarAudio(); showMedia();
+                // YouParked: sound that starts behind another screen (onPause stopped the poll) is still checked for driving
+                h.removeCallbacks(poll); h.post(poll); }
             @Override public void onPause(GeckoSession s, MediaSession m) { L("media pause"); playing = false; showMedia(); }
             @Override public void onStop(GeckoSession s, MediaSession m) { playing = false; showMedia(); }
         });
@@ -886,21 +889,23 @@ public class Player extends Activity {
         }
     }
 
-    /** driving: the video is covered by "now playing" and the sound keeps going; parked: the video comes back, full screen */
+    /**
+     * YouParked: driving closes the app, on screen or behind another screen (onDestroy pauses the
+     * video and gives the car's audio back). HMG-API's not_while_driving only closes an app that is
+     * on screen; the poll keeps running behind other screens while a video plays (onPause).
+     * Parked: the video comes back, full screen.
+     */
     void setDriving(boolean d) {
         if (d == driving) return;
         L("driving " + d);
         driving = d;
-        send("driving", d);
         if (d) {
-            kbOpen = false;
-            if (fullScreen) leaveFullScreen();
-            fullScreen = false;
-            fsBack.setVisibility(View.GONE);
-            hideCarKeyboard();
-            if (search.hasFocus()) gv.requestFocus();
-            showMedia();
-        } else if (watching()) {
+            L("driving: closing");
+            finish();
+            return;
+        }
+        send("driving", d);
+        if (watching()) {
             h.postDelayed(new Runnable() { public void run() { if (!driving) send("full"); } }, 500);
         }
         sync();
@@ -911,19 +916,28 @@ public class Player extends Activity {
     /*
      * As in Gen5W Web Browser: take audio focus with the Music Streaming mode (130), unmute AV
      * (MicomAudioManager.setMute(3)), open the gate ("track_exclusive=50", re-applied every second).
-     * Another source taking focus pauses the video; closing the app gives the previous source back
-     * only when nothing is playing.
+     * Another source taking focus pauses the video. YouParked: closing the app (X or driving) keeps
+     * the focus, so the car stays silent until another source is picked.
      */
     static final int MODE_MUSICSTREAMING = 130;
     static boolean carAudio;
     Object micom;
 
-    final android.media.AudioManager.OnAudioFocusChangeListener focusListener = new android.media.AudioManager.OnAudioFocusChangeListener() {
+    /** YouParked: the Player on screen, for the shared focus listener (null once it closed) */
+    static Player current;
+
+    /*
+     * YouParked: one listener for every Player. Leaving keeps the focus (silence instead of the previous
+     * source), so a reopened YouParked must ask again with the SAME listener: it then never takes focus
+     * from itself, and a loss pauses the video of the Player on screen, not of a closed one.
+     */
+    static final android.media.AudioManager.OnAudioFocusChangeListener focusListener = new android.media.AudioManager.OnAudioFocusChangeListener() {
         public void onAudioFocusChange(int change) {
             L("audio focus change " + change);
             if (change < 0) { // another source took over (radio, CarPlay, a call...)
                 carAudio = false;
-                if (media != null) media.pause();
+                Player p = current;
+                if (p != null && p.media != null) try { p.media.pause(); } catch (Throwable t) { }
             }
         }
     };
@@ -968,10 +982,12 @@ public class Player extends Activity {
 
     // ---------------------------------------------------------------- lifecycle
 
-    /** Close: while a video plays the app goes behind and the sound keeps going; otherwise it closes */
+    /**
+     * YouParked: X always closes the app; nothing keeps playing behind it. On Wi-Fi it first asks whether to
+     * bring wireless Android Auto back (Bounce Connection, or HMG-API's restart), as ParkPlays' Exit does.
+     */
     void close() {
-        if (playing && carAudio) { L("close: keep playing"); moveTaskToBack(true); }
-        else finish();
+        ExitFlow.exit(this, "close", new Runnable() { public void run() { finish(); } });
     }
 
     @Override protected void onResume() {
@@ -991,10 +1007,15 @@ public class Player extends Activity {
     }
 
     @Override protected void onDestroy() {
+        ExitFlow.dismiss(); // closed by driving while the Wi-Fi question showed
         try { unregisterReceiver(regRx); } catch (Exception e) { }
         h.removeCallbacksAndMessages(null);
         if (media != null) media.pause();
-        giveCarAudio(); // the car's previous source comes back
+        // YouParked: keep the audio focus, so the car stays silent instead of going back to the previous
+        // source (Bluetooth, radio) until something else is picked. The next play asks again (same listener).
+        carAudio = false;
+        if (current == this) current = null;
+        L("focus kept after leaving (silence instead of the previous source)");
         try { gv.releaseSession(); } catch (Throwable t) { }
         super.onDestroy();
     }

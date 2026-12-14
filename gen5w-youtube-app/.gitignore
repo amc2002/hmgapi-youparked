@@ -5,3 +5,8 @@ keys/
 app/build/
 local.properties
 stage/
+dist/
+tools/local.env
+*.key
+*.p12
+*.jks
